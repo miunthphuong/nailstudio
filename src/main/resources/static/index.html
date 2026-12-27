@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fbf8f5">
   <title>Nail Studio · Quản lý tiệm</title>
-  <link rel="stylesheet" href="/styles.css?v=9">
+  <link rel="stylesheet" href="/styles.css?v=10">
 </head>
 <body>
   <div class="app-shell">
@@ -33,13 +33,14 @@
     <main class="main-area">
       <header class="topbar">
         <div class="crumb"><span>San Francisco</span><span class="crumb-slash">/</span><b id="page-crumb">Tổng quan</b></div>
-        <div class="top-actions"><span class="today-label" id="today-label"></span><button class="icon-btn" aria-label="Thông báo">♧<i class="notification-dot"></i></button><button class="outline-btn" data-action="logout">Đăng xuất</button><button class="primary-btn" data-action="new-appointment">＋ <span>Đặt lịch mới</span></button></div>
+        <div class="top-actions"><span class="today-label" id="today-label"></span><label class="locale-control"><select id="language-select" aria-label="Ngôn ngữ"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label><button class="icon-btn" aria-label="Thông báo">♧<i class="notification-dot"></i></button><button class="outline-btn" data-action="logout">Đăng xuất</button><button class="primary-btn" data-action="new-appointment">＋ <span>Đặt lịch mới</span></button></div>
       </header>
       <div class="content" id="content"><div class="loading">Đang tải dữ liệu tiệm...</div></div>
       <footer class="footer-note"><span><i class="status-dot"></i> Hệ thống đang hoạt động</span><span>Nail Studio · AI 360 CX</span></footer>
     </main>
   </div>
   <dialog id="modal" class="modal"><form method="dialog"><button class="modal-close" aria-label="Đóng">×</button></form><div id="modal-content"></div></dialog>
-  <script src="/app.js?v=11" defer></script>
+  <script src="/i18n.js?v=5" defer></script>
+  <script src="/app.js?v=12" defer></script>
 </body>
 </html>

@@ -49,6 +49,13 @@ class SalonFlowTest {
     private String csrfToken;
 
     @Test
+    void bilingualLanguageModuleIsPubliclyAvailable() {
+        ResponseEntity<String> script = http.getForEntity("/i18n.js?v=1", String.class);
+        assertThat(script.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(script.getBody()).contains("nail-system-language");
+    }
+
+    @Test
     void bookingCheckInAndCheckoutCompletesWithCorrectTotal() {
         assertThat(http.getForObject("/api/health", Map.class).get("status")).isEqualTo("ok");
         assertThat(http.getForEntity("/api/dashboard", Map.class).getStatusCode()).isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);

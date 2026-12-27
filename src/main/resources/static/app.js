@@ -5,15 +5,15 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const content = $("#content");
 const modal = $("#modal");
 const modalContent = $("#modal-content");
-const currency = value => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0));
+const currency = value => new Intl.NumberFormat(window.NailI18n.locale === "en" ? "en-US" : "vi-VN", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0));
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const today = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
 const formatTime = value => value ? /^\d{2}:\d{2}/.test(value) && !value.includes("T")
-  ? value.slice(0, 5) : new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "—";
-const formatDate = value => value ? new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "short" }) : "—";
+  ? value.slice(0, 5) : new Date(value).toLocaleTimeString(window.NailI18n.locale === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit" }) : "—";
+const formatDate = value => value ? new Date(value).toLocaleDateString(window.NailI18n.locale === "en" ? "en-US" : "vi-VN", { day: "2-digit", month: "short" }) : "—";
 const statusLabel = { BOOKED: "Đã đặt", WAITING: "Đang chờ", IN_SERVICE: "Đang làm", COMPLETED: "Hoàn thành", NO_SHOW: "No-show", CANCELLED: "Đã hủy" };
 const api = async (path, options = {}) => {
   const headers = { ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...options.headers };
@@ -22,7 +22,7 @@ const api = async (path, options = {}) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken) headers["X-XSRF-TOKEN"] = decodeURIComponent(csrfToken);
   const response = await fetch(`/api${path}`, { ...options, headers });
   if (!response.ok) {
-    let message = `Yêu cầu thất bại (${response.status})`;
+    let message = `${window.NailI18n.t("Yêu cầu thất bại")} (${response.status})`;
     try { const body = await response.json(); message = body.detail || body.message || message; } catch { /* use HTTP status */ }
     if ([401, 403].includes(response.status) && !path.startsWith("/auth/") && !path.startsWith("/public/")) {
       currentUser = null;
@@ -77,7 +77,7 @@ async function navigate(page) {
   state.page = page;
   document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.page === page));
   $("#page-crumb").textContent = pageTitle[page][0];
-  $("#today-label").textContent = new Date().toLocaleDateString("vi-VN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  $("#today-label").textContent = new Date().toLocaleDateString(window.NailI18n.locale === "en" ? "en-US" : "vi-VN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   const roleNames = { ADMIN: "Chủ tiệm · Admin", RECEPTIONIST: "Lễ tân", TECHNICIAN: "Kỹ thuật viên" };
   $("#profile-name").textContent = currentUser?.email || "Nhân viên";
   $("#profile-role").textContent = roleNames[currentUser?.role] || "Tài khoản";
@@ -88,6 +88,7 @@ async function navigate(page) {
     await renderPage();
   } catch (error) {
     content.innerHTML = `<div class="error-state">Không tải được dữ liệu: ${esc(error.message)}<br><br><button class="outline-btn" data-action="reload">Thử lại</button></div>`;
+    window.NailI18n.apply(content);
   }
 }
 function showLogin() {
@@ -102,6 +103,7 @@ function showLogin() {
     <button class="primary-btn" style="width:100%;margin-top:18px">Đăng nhập</button><div class="login-error" id="login-error"></div>
     <div class="login-public-actions"><button type="button" class="outline-btn" data-action="public-book">Đặt lịch</button><button type="button" class="outline-btn" data-action="kiosk-checkin">Tự check-in</button></div>
   </form></div>`;
+  window.NailI18n.apply(content);
   $("#login-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
@@ -114,14 +116,14 @@ function showLogin() {
         headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": csrf.token },
         body: JSON.stringify(form)
       });
-      if (!result.ok) throw new Error("Email hoặc mật khẩu không đúng");
+      if (!result.ok) throw new Error(window.NailI18n.t("Email hoặc mật khẩu không đúng"));
       currentUser = await result.json();
       document.body.dataset.role = currentUser.role;
       document.querySelectorAll('[data-action="logout"], .top-actions [data-action="new-appointment"]').forEach(item => { item.hidden = false; });
       document.querySelectorAll(".nav-item, .nav-label").forEach(item => { item.hidden = false; });
       connectLiveUpdates();
       await navigate("dashboard");
-    } catch (error) { $("#login-error").textContent = error.message; }
+    } catch (error) { $("#login-error").textContent = window.NailI18n.t(error.message); }
     finally { button.disabled = false; }
   });
 }
@@ -132,22 +134,25 @@ function connectLiveUpdates() {
     clearTimeout(window.liveRefreshTimer);
     window.liveRefreshTimer = setTimeout(() => renderPage().catch(error => {
       content.innerHTML = `<div class="error-state">Không thể cập nhật dữ liệu: ${esc(error.message)}</div>`;
+      window.NailI18n.apply(content);
     }), 150);
   });
 }
 async function renderPage() {
   const [title, subtitle] = pageTitle[state.page];
   const heading = (action = "") => `<div class="page-heading"><div><div class="eyebrow">NAIL STUDIO · AI 360 CX</div><h1>${title}</h1><p>${subtitle}</p></div>${action}</div>`;
-  if (state.page === "dashboard") return currentUser?.role === "TECHNICIAN" ? renderTechnicianDashboard(heading) : renderDashboard(heading);
-  if (state.page === "appointments") return renderAppointments(heading);
-  if (state.page === "turns") return renderTurns(heading);
-  if (state.page === "pos") return renderPos(heading);
-  if (state.page === "services") return renderServices(heading);
-  if (state.page === "customers") return renderCustomers(heading);
-  if (state.page === "giftcards") return renderGiftCards(heading);
-  if (state.page === "staff") return renderStaff(heading);
-  if (state.page === "marketing") return renderMarketing(heading);
-  if (state.page === "ai") return renderAi(heading);
+  if (state.page === "dashboard") {
+    await (currentUser?.role === "TECHNICIAN" ? renderTechnicianDashboard(heading) : renderDashboard(heading));
+  } else if (state.page === "appointments") await renderAppointments(heading);
+  else if (state.page === "turns") await renderTurns(heading);
+  else if (state.page === "pos") await renderPos(heading);
+  else if (state.page === "services") await renderServices(heading);
+  else if (state.page === "customers") await renderCustomers(heading);
+  else if (state.page === "giftcards") await renderGiftCards(heading);
+  else if (state.page === "staff") await renderStaff(heading);
+  else if (state.page === "marketing") await renderMarketing(heading);
+  else if (state.page === "ai") await renderAi(heading);
+  window.NailI18n.apply(content);
 }
 async function renderDashboard(heading) {
   const [d, analytics] = await Promise.all([api("/dashboard"), api("/analytics?period=week")]);
@@ -295,6 +300,7 @@ function debounce(fn, delay) { let timer; return (...args) => { clearTimeout(tim
 function options(items, valueKey, label) { return items.map(item => `<option value="${item[valueKey]}">${esc(label(item))}</option>`).join(""); }
 function showModal(title, subtitle, fields, submitLabel, onSubmit, onComplete) {
   modalContent.innerHTML = `<div class="modal-body"><h2>${title}</h2><p>${subtitle}</p><form id="modal-form"><div class="form-grid">${fields}</div><div class="form-actions"><button type="button" class="outline-btn" data-action="close-modal">Hủy</button><button class="primary-btn">${submitLabel}</button></div></form></div>`;
+  window.NailI18n.apply(modalContent);
   modal.showModal();
   $("#modal-form").addEventListener("submit", async event => {
     event.preventDefault();
@@ -305,7 +311,7 @@ function showModal(title, subtitle, fields, submitLabel, onSubmit, onComplete) {
       if (currentUser && onComplete) await onComplete();
       else if (currentUser) await renderPage();
       else showLogin();
-    } catch (error) { alert(error.message); }
+    } catch (error) { alert(window.NailI18n.t(error.message)); }
   });
 }
 const field = (label, name, type = "text", extra = "") => `<div class="field"><label>${label}</label><input name="${name}" type="${type}" ${extra}></div>`;
@@ -327,12 +333,14 @@ function newAppointment(prefill = {}) {
     const serviceId = $("#modal-form [name=serviceId]").value;
     const date = $("#modal-form [name=bookingDate]").value;
     const slotSelect = $("#booking-slot");
-    if (!serviceId || !date) { slotSelect.innerHTML = `<option value="">Chọn dịch vụ và ngày trước</option>`; return; }
+    if (!serviceId || !date) { slotSelect.innerHTML = `<option value="">Chọn dịch vụ và ngày trước</option>`; window.NailI18n.apply(slotSelect); return; }
     slotSelect.innerHTML = `<option value="">Đang tải khung giờ...</option>`;
+    window.NailI18n.apply(slotSelect);
     try {
       const slots = await api(`/availability?date=${encodeURIComponent(date)}&serviceId=${serviceId}`);
       slotSelect.innerHTML = slots.length ? `<option value="">Chọn giờ</option>${slots.map(slot => `<option value="${esc(slot.startTime)}">${esc(slot.label)}</option>`).join("")}` : `<option value="">Không còn giờ trống</option>`;
-    } catch (error) { slotSelect.innerHTML = `<option value="">${esc(error.message)}</option>`; }
+      window.NailI18n.apply(slotSelect);
+    } catch (error) { slotSelect.innerHTML = `<option value="">${esc(error.message)}</option>`; window.NailI18n.apply(slotSelect); }
   };
   $("#modal-form [name=serviceId]").addEventListener("change", updateSlots);
   $("#modal-form [name=bookingDate]").addEventListener("change", updateSlots);
@@ -353,6 +361,7 @@ async function showCustomerDetails(customerId) {
     api(`/customers/${customerId}/history`), api(`/customers/${customerId}/photos`)
   ]);
   modalContent.innerHTML = `<div class="modal-body"><h2>${esc(customer.fullName)}</h2><p>${esc(customer.phone)} · ${esc(customer.email || "Chưa có email")}</p><div class="detail-grid"><div class="detail-tile"><small>Điểm loyalty</small><b>${customer.loyaltyPoints} điểm</b></div><div class="detail-tile"><small>Thợ quen</small><b>${esc(customer.preferredStaff || "—")}</b></div><div class="detail-tile"><small>Ngày sinh</small><b>${esc(customer.birthday || "—")}</b></div><div class="detail-tile"><small>Màu yêu thích</small><b>${esc(customer.favoriteColor || "—")}</b></div><div class="detail-tile"><small>Dáng móng</small><b>${esc(customer.nailShape || "—")}</b></div><div class="detail-tile"><small>Ghi chú / dị ứng</small><b>${esc(customer.notes || "—")}</b></div></div><h3>Lịch sử dịch vụ</h3><div class="appointment-list">${history.visits.map(v => `<div class="appointment-row"><div class="time-col">${formatDate(v.startTime)}</div><div><div class="customer-line">${esc(v.serviceName)} · ${currency(v.price)}</div><div class="service-line">${esc(v.staffName)} · ${esc(statusLabel[v.status] || v.status)}</div></div></div>`).join("") || `<div class="empty">Chưa có lịch sử dịch vụ</div>`}</div><h3>Hóa đơn</h3><div class="appointment-list">${history.invoices.map(i => `<div class="appointment-row"><div class="time-col">#${i.id}</div><div><div class="customer-line">${esc(i.serviceSummary)} · ${currency(i.total)}</div><div class="service-line">${formatDate(i.paidAt)} ${formatTime(i.paidAt)} · ${esc(paymentLabel(i.paymentMethod))}</div></div></div>`).join("") || `<div class="empty">Chưa có hóa đơn</div>`}</div><section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h3>Ảnh dịch vụ</h3><p>Ảnh được lưu riêng tư trong hồ sơ khách hàng</p></div><button class="outline-btn" data-action="upload-photo" data-id="${customer.id}">＋ Tải ảnh</button></div><div class="photo-grid">${photos.map(photo => `<figure><img src="${esc(photo.imageUrl)}" alt="${esc(photo.caption || "Ảnh dịch vụ")}" loading="lazy"><figcaption>${esc(photo.caption || "Ảnh dịch vụ")} · ${formatDate(photo.uploadedAt)}</figcaption></figure>`).join("") || `<div class="empty">Chưa có ảnh dịch vụ</div>`}</div></section></div>`;
+  window.NailI18n.apply(modalContent);
   modal.showModal();
 }
 function uploadServicePhoto(customerId) {
@@ -420,7 +429,7 @@ async function checkout(selectedAppointments = []) {
     const taxable = Math.max(0, subtotal - discount);
     const total = Math.round((taxable + taxable * Number(form.elements.taxPercent.value || 0) / 100 +
       Number(form.elements.tip.value || 0)) * 100) / 100;
-    $("#checkout-total").textContent = `Tổng dự kiến: ${currency(total)}`;
+    $("#checkout-total").textContent = `${window.NailI18n.t("Tổng dự kiến")}: ${currency(total)}`;
     const split = form.elements.paymentMode.value === "SPLIT";
     form.querySelectorAll("[data-split-field]").forEach(node => { node.hidden = !split; });
   };
@@ -492,6 +501,7 @@ function createStaffShift() {
 async function createTimeClockQr(staffId) {
   const result = await api(`/staff/${staffId}/time-clock-qr`, { method: "POST", body: JSON.stringify({}) });
   modalContent.innerHTML = `<div class="modal-body qr-modal"><h2>QR chấm công · ${esc(result.staffName)}</h2><p>Mã chỉ dùng một lần và hết hạn lúc ${esc(result.expiresAt)}.</p><img class="qr-image" src="data:image/svg+xml;base64,${btoa(result.qrSvg)}" alt="QR chấm công"><p class="ai-note">Nhân viên quét bằng camera điện thoại để vào ca hoặc kết ca. Mã hết hạn sau 2 phút.</p><div class="form-actions"><button class="outline-btn" data-action="close-modal">Đóng</button></div></div>`;
+  window.NailI18n.apply(modalContent);
   modal.showModal();
 }
 function createService() {
@@ -518,7 +528,7 @@ document.addEventListener("click", async event => {
     if (action === "checkout" || action === "walkin-checkout") return checkout(action === "checkout" ? [id] : []);
     if (action === "checkout-selected") {
       const ids = [...document.querySelectorAll("[data-pos-appointment]:checked")].map(input => input.dataset.posAppointment);
-      if (!ids.length) { alert("Chọn ít nhất một lịch hẹn để thanh toán."); return; }
+      if (!ids.length) { alert(window.NailI18n.t("Chọn ít nhất một lịch hẹn để thanh toán.")); return; }
       return checkout(ids);
     }
     if (action === "appointment-menu") return appointmentActions(id);
@@ -526,11 +536,11 @@ document.addEventListener("click", async event => {
     if (action === "reload") return renderPage();
     if (action === "start-service") { await api(`/appointments/${id}`, { method: "PATCH", body: JSON.stringify({ status: "IN_SERVICE" }) }); return renderPage(); }
     if (action === "clock") {
-      const pin = prompt("Nhập mã PIN nhân viên:");
+      const pin = prompt(window.NailI18n.t("Nhập mã PIN nhân viên:"));
       if (pin === null) return;
       const endpoint = currentUser?.role === "TECHNICIAN" ? "/me/time-clock" : "/time-clock";
       const result = await api(endpoint, { method: "POST", body: JSON.stringify({ staffId: Number(id), pin, method: "PIN" }) });
-      alert(`${result.staff}: ${result.clockedIn ? "Đã vào ca" : "Đã kết ca"}`); return renderPage();
+      alert(window.NailI18n.t(`${result.staff}: ${result.clockedIn ? "Đã vào ca" : "Đã kết ca"}`)); return renderPage();
     }
     if (action === "clock-qr") return createTimeClockQr(id);
     if (action === "logout") {
@@ -553,8 +563,8 @@ document.addEventListener("click", async event => {
     }
     if (action === "new-service") return createService();
     if (action === "redeem-giftcard") {
-      const code = prompt("Nhập mã thẻ quà tặng:"); if (!code) return;
-      const amount = Number(prompt("Số tiền cần trừ (USD):")); if (!amount) return;
+      const code = prompt(window.NailI18n.t("Nhập mã thẻ quà tặng:")); if (!code) return;
+      const amount = Number(prompt(window.NailI18n.t("Số tiền cần trừ (USD):"))); if (!amount) return;
       await api("/gift-cards/redeem", { method: "POST", body: JSON.stringify({ code, amount }) }); return renderPage();
     }
     if (action === "customer-details") {
@@ -562,7 +572,7 @@ document.addEventListener("click", async event => {
     }
     if (action === "ai-book") return aiBook();
     if (action === "ai-handoff") { await sendChat(null, "handoff"); return; }
-  } catch (error) { alert(error.message); }
+  } catch (error) { alert(window.NailI18n.t(error.message)); }
 });
 document.addEventListener("submit", event => {
   if (event.target.id === "chat-form") sendChat(event);
@@ -574,8 +584,12 @@ function exportPayroll() {
     return `"${safe.replaceAll('"', '""')}"`;
   };
   const rows = [
-    ["Period from", state.payrollRange.from, "Period to", state.payrollRange.to],
-    ["Staff", "Turns", "Hours worked", "Service revenue", "Tips", "Commission"],
+    window.NailI18n.locale === "en"
+      ? ["Period from", state.payrollRange.from, "Period to", state.payrollRange.to]
+      : ["Từ ngày", state.payrollRange.from, "Đến ngày", state.payrollRange.to],
+    window.NailI18n.locale === "en"
+      ? ["Staff", "Turns", "Hours worked", "Service revenue", "Tips", "Commission"]
+      : ["Nhân viên", "Lượt", "Giờ làm", "Doanh thu dịch vụ", "Tiền tip", "Hoa hồng"],
     ...state.payroll.map(row => [row.name, row.turns, row.hoursWorked, row.serviceRevenue, row.tips, row.commission])
   ];
   const content = `\uFEFF${rows.map(row => row.map(quote).join(",")).join("\r\n")}`;
@@ -603,8 +617,12 @@ async function showReceipt(invoiceId) {
     <div class="receipt-total receipt-grand"><span>Tổng thanh toán</span><b>${currency(invoice.total)}</b></div>
     ${payments || `<div class="receipt-total"><span>${esc(paymentLabel(invoice.paymentMethod))}</span><b>${currency(invoice.total)}</b></div>`}
     <div class="form-actions receipt-actions"><button class="outline-btn" data-action="close-modal">Đóng</button><button class="primary-btn" data-action="print-receipt">In biên lai</button></div></div>`;
+  window.NailI18n.apply(modalContent);
   modal.showModal();
 }
+document.addEventListener("nail-language-change", () => {
+  if (currentUser) navigate(state.page);
+});
 document.addEventListener("DOMContentLoaded", async () => {
   const pageUrl = new URL(location.href);
   const clockToken = pageUrl.searchParams.get("clockToken");
@@ -621,6 +639,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (error) {
       content.innerHTML = `<div class="login-wrap"><div class="login-card"><h1>Không thể chấm công</h1><p>${esc(error.message)}</p></div></div>`;
     }
+    window.NailI18n.apply(content);
     return;
   }
   try {

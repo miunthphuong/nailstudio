@@ -1,6 +1,6 @@
 # Nail Studio · AI 360 CX
 
-Ứng dụng web quản lý tiệm nail viết bằng Java 17 / Spring Boot, giao diện responsive tiếng Việt. Khu vực kinh doanh mặc định là Hoa Kỳ (USD, America/Los_Angeles); local dùng H2 và môi trường production dùng PostgreSQL/Flyway.
+Ứng dụng web quản lý tiệm nail viết bằng Java 17 / Spring Boot, giao diện responsive song ngữ Tiếng Việt/English. Chọn ngôn ngữ tại góc trên bên phải; lựa chọn được lưu trong trình duyệt. Khu vực kinh doanh mặc định là Hoa Kỳ (USD, America/Los_Angeles); local dùng H2 và môi trường production dùng PostgreSQL/Flyway.
 
 ## Chạy ứng dụng local
 

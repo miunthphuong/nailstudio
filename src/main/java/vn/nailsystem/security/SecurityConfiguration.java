@@ -35,7 +35,7 @@ public class SecurityConfiguration {
                         .ignoringRequestMatchers("/api/health"))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/favicon.ico",
+                        .requestMatchers("/", "/index.html", "/app.js", "/i18n.js", "/styles.css", "/favicon.ico",
                                 "/api/health", "/api/auth/csrf", "/api/auth/login", "/api/auth/me").permitAll()
                         .requestMatchers("/api/events").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/services", "/api/availability").permitAll()
