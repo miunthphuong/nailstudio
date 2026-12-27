@@ -13,6 +13,6 @@ public interface QrTimeClockTokenRepository extends JpaRepository<QrTimeClockTok
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select token from QrTimeClockToken token where token.tokenHash = :hash and token.consumedAt is null")
     Optional<QrTimeClockToken> findActiveForUpdate(@Param("hash") String hash);
-    void deleteByExpiresAtBefore(LocalDateTime cutoff);
-    void deleteByStaffIdAndConsumedAtIsNull(Long staffId);
+    void deleteByExpiresAtBeforeAndTenantId(LocalDateTime cutoff, String tenantId);
+    void deleteByStaffIdAndConsumedAtIsNullAndTenantId(Long staffId, String tenantId);
 }

@@ -23,9 +23,12 @@ public class TimeClockService {
     private final PasswordEncoder passwords;
     private final SalonEvents events;
     private final Clock clock;
+    private final BranchContext branchContext;
 
-    public TimeClockService(StaffRepository staff, TimeEntryRepository timeEntries, PasswordEncoder passwords, SalonEvents events, Clock clock) {
-        this.staff = staff; this.timeEntries = timeEntries; this.passwords = passwords; this.events = events; this.clock = clock;
+    public TimeClockService(StaffRepository staff, TimeEntryRepository timeEntries, PasswordEncoder passwords,
+                            SalonEvents events, Clock clock, BranchContext branchContext) {
+        this.staff = staff; this.timeEntries = timeEntries; this.passwords = passwords;
+        this.events = events; this.clock = clock; this.branchContext = branchContext;
     }
 
     @Transactional
@@ -51,6 +54,7 @@ public class TimeClockService {
             entry = open.get(); entry.clockOut = LocalDateTime.now(clock); member.clockedIn = false;
         } else {
             entry = new TimeEntry(); entry.staffId = member.id; entry.clockIn = LocalDateTime.now(clock);
+            entry.tenantId = branchContext.currentDataTenantId();
             entry.method = method; member.clockedIn = true;
         }
         staff.save(member); timeEntries.save(entry); events.publish("staff");

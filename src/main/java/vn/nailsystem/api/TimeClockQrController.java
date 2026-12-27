@@ -17,6 +17,7 @@ import vn.nailsystem.repository.QrTimeClockTokenRepository;
 import vn.nailsystem.repository.StaffRepository;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -36,14 +37,17 @@ public class TimeClockQrController {
     private final TimeClockService timeClock;
     private final Clock clock;
     private final URI publicBaseUri;
+    private final BranchContext branchContext;
 
     public TimeClockQrController(StaffRepository staff, QrTimeClockTokenRepository tokens,
                                  TimeClockService timeClock, Clock clock,
-                                 @Value("${app.public-base-url:http://localhost:8080}") String publicBaseUrl) {
+                                 @Value("${app.public-base-url:http://localhost:8080}") String publicBaseUrl,
+                                 BranchContext branchContext) {
         this.staff = staff;
         this.tokens = tokens;
         this.timeClock = timeClock;
         this.clock = clock;
+        this.branchContext = branchContext;
         this.publicBaseUri = URI.create(publicBaseUrl);
         if (!("http".equalsIgnoreCase(publicBaseUri.getScheme()) || "https".equalsIgnoreCase(publicBaseUri.getScheme()))
                 || publicBaseUri.getHost() == null || publicBaseUri.getRawQuery() != null
@@ -60,20 +64,22 @@ public class TimeClockQrController {
         if (!member.active || !"TECHNICIAN".equals(member.role))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "QR chấm công chỉ cấp cho kỹ thuật viên đang hoạt động");
         LocalDateTime now = LocalDateTime.now(clock);
-        tokens.deleteByStaffIdAndConsumedAtIsNull(member.id);
-        tokens.deleteByExpiresAtBefore(now.minusHours(1));
+        tokens.deleteByStaffIdAndConsumedAtIsNullAndTenantId(member.id, branchContext.currentDataTenantId());
+        tokens.deleteByExpiresAtBeforeAndTenantId(now.minusHours(1), branchContext.currentDataTenantId());
 
         byte[] randomBytes = new byte[32];
         RANDOM.nextBytes(randomBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
         QrTimeClockToken record = new QrTimeClockToken();
+        record.tenantId = branchContext.currentDataTenantId();
         record.staffId = member.id;
         record.tokenHash = hash(token);
         record.expiresAt = now.plusMinutes(2);
         tokens.save(record);
 
         String base = publicBaseUri.toString().replaceAll("/+$", "");
-        String scanUrl = base + "/?clockToken=" + token;
+        String branchId = URLEncoder.encode(branchContext.currentBranch().id, StandardCharsets.UTF_8);
+        String scanUrl = base + "/?clockToken=" + token + "&branchId=" + branchId;
         return Map.of("staffName", member.name, "expiresAt", record.expiresAt,
                 "qrSvg", qrSvg(scanUrl));
     }

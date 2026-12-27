@@ -44,15 +44,18 @@ public class ServicePhotoController {
     private final ServicePhotoRepository photos;
     private final Clock clock;
     private final Path storageDirectory;
+    private final BranchContext branchContext;
 
     public ServicePhotoController(CustomerRepository customers, AppointmentRepository appointments,
                                   ServicePhotoRepository photos, Clock clock,
-                                  @Value("${app.photos.directory:./data/service-photos}") String storageDirectory) {
+                                  @Value("${app.photos.directory:./data/service-photos}") String storageDirectory,
+                                  BranchContext branchContext) {
         this.customers = customers;
         this.appointments = appointments;
         this.photos = photos;
         this.clock = clock;
         this.storageDirectory = Path.of(storageDirectory).toAbsolutePath().normalize();
+        this.branchContext = branchContext;
     }
 
     @GetMapping
@@ -93,6 +96,7 @@ public class ServicePhotoController {
         }
 
         ServicePhoto photo = new ServicePhoto();
+        photo.tenantId = branchContext.currentDataTenantId();
         photo.customerId = customerId;
         photo.appointmentId = appointment == null ? null : appointment.id;
         photo.staffId = appointment == null ? null : appointment.staffId;

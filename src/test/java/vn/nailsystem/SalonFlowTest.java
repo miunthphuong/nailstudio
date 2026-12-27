@@ -56,6 +56,83 @@ class SalonFlowTest {
     }
 
     @Test
+    void branchDataIsIsolatedAndStaffCannotSwitchBranches() {
+        ResponseEntity<List<Map<String, Object>>> publicBranches = http.exchange("/api/branches",
+                HttpMethod.GET, null, new ParameterizedTypeReference<>() {});
+        assertThat(publicBranches.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(publicBranches.getBody()).hasSize(3);
+
+        loginAsOwner();
+        List<Map<String, Object>> branches = requestList("/api/branches");
+        assertThat(branches).extracting(branch -> branch.get("code"))
+                .containsExactly("main", "branch-2", "branch-3");
+        String mainBranchId = branches.get(0).get("id").toString();
+        String secondBranchId = branches.get(1).get("id").toString();
+
+        List<Map<String, Object>> mainCustomers = requestList("/api/customers");
+        Long mainCustomerId = mainCustomers.stream()
+                .filter(customer -> "+1 415 555 0123".equals(customer.get("phone")))
+                .map(customer -> ((Number) customer.get("id")).longValue()).findFirst().orElseThrow();
+        List<Map<String, Object>> secondBranchCustomers = requestListInBranch("/api/customers", secondBranchId);
+        assertThat(secondBranchCustomers.stream().map(customer -> customer.get("fullName")))
+                .contains("Sample Customer · Branch 2").doesNotContain("Emily Carter");
+
+        ResponseEntity<Map> duplicatePhone = requestInBranch("/api/customers", HttpMethod.POST,
+                Map.of("name", "Cross Branch Customer", "phone", "+1 415 555 0123"), secondBranchId);
+        assertThat(duplicatePhone.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Long secondBranchCustomerId = ((Number) duplicatePhone.getBody().get("id")).longValue();
+        assertThat(secondBranchCustomerId).isNotEqualTo(mainCustomerId);
+        assertThat(requestInBranch("/api/customers/" + mainCustomerId + "/history", HttpMethod.GET,
+                null, secondBranchId).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        String branchServiceName = "Branch-only service";
+        requestInBranch("/api/services", HttpMethod.POST, Map.of("category", "Manicure",
+                "name", branchServiceName, "durationMins", 45, "price", 28, "commissionRate", .4), secondBranchId);
+        assertThat(requestListInBranch("/api/services", secondBranchId).stream()
+                .map(service -> service.get("name"))).contains(branchServiceName);
+        assertThat(requestList("/api/services").stream().map(service -> service.get("name")))
+                .doesNotContain(branchServiceName);
+
+        Map technician = requestInBranch("/api/staff", HttpMethod.POST, Map.of(
+                "name", "Branch Two Technician", "email", "branch-two-tech@test.example",
+                "password", "Branch-Password-2026!", "pinCode", "7890",
+                "role", "TECHNICIAN", "skills", "Manicure", "commissionRate", .4), secondBranchId).getBody();
+        assertThat(technician).isNotNull();
+        loginAs("branch-two-tech@test.example", "Branch-Password-2026!");
+        assertThat(requestInBranch("/api/dashboard", HttpMethod.GET, null, mainBranchId).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(requestList("/api/branches")).extracting(branch -> branch.get("code"))
+                .containsExactly("branch-2");
+        assertThat(requestInBranch("/api/branches/" + secondBranchId + "/color", HttpMethod.PATCH,
+                Map.of("color", "#112233"), secondBranchId).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void branchColorsAreEnglishDistinctAndAdminManaged() {
+        loginAsOwner();
+        List<Map<String, Object>> branches = requestList("/api/branches");
+        assertThat(branches).extracting(branch -> branch.get("name"))
+                .containsExactly("Main Branch", "Branch 2", "Branch 3");
+        assertThat(branches).extracting(branch -> branch.get("color"))
+                .containsExactly("#BA7D6B", "#6D8E78", "#6D7F9A");
+
+        String secondBranchId = branches.get(1).get("id").toString();
+        String thirdBranchId = branches.get(2).get("id").toString();
+        ResponseEntity<Map> updated = requestInBranch("/api/branches/" + secondBranchId + "/color",
+                HttpMethod.PATCH, Map.of("color", "#123abc"), secondBranchId);
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(updated.getBody().get("color")).isEqualTo("#123ABC");
+
+        ResponseEntity<Map> duplicate = requestInBranch("/api/branches/" + thirdBranchId + "/color",
+                HttpMethod.PATCH, Map.of("color", "#123ABC"), thirdBranchId);
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        ResponseEntity<Map> invalid = requestInBranch("/api/branches/" + thirdBranchId + "/color",
+                HttpMethod.PATCH, Map.of("color", "blue"), thirdBranchId);
+        assertThat(invalid.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void bookingCheckInAndCheckoutCompletesWithCorrectTotal() {
         assertThat(http.getForObject("/api/health", Map.class).get("status")).isEqualTo("ok");
         assertThat(http.getForEntity("/api/dashboard", Map.class).getStatusCode()).isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);
@@ -351,8 +428,21 @@ class SalonFlowTest {
         return http.exchange(path, method, new HttpEntity<>(body, requestHeaders()), Map.class);
     }
 
+    private ResponseEntity<Map> requestInBranch(String path, HttpMethod method, Object body, String branchId) {
+        HttpHeaders headers = requestHeaders();
+        headers.set("X-Branch-Id", branchId);
+        return http.exchange(path, method, new HttpEntity<>(body, headers), Map.class);
+    }
+
     private List<Map<String, Object>> requestList(String path) {
         return http.exchange(path, HttpMethod.GET, new HttpEntity<>(requestHeaders()),
+                new ParameterizedTypeReference<List<Map<String, Object>>>() {}).getBody();
+    }
+
+    private List<Map<String, Object>> requestListInBranch(String path, String branchId) {
+        HttpHeaders headers = requestHeaders();
+        headers.set("X-Branch-Id", branchId);
+        return http.exchange(path, HttpMethod.GET, new HttpEntity<>(headers),
                 new ParameterizedTypeReference<List<Map<String, Object>>>() {}).getBody();
     }
 

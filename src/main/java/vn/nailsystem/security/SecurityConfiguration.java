@@ -38,7 +38,7 @@ public class SecurityConfiguration {
                         .requestMatchers("/", "/index.html", "/app.js", "/i18n.js", "/styles.css", "/favicon.ico",
                                 "/api/health", "/api/auth/csrf", "/api/auth/login", "/api/auth/me").permitAll()
                         .requestMatchers("/api/events").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/services", "/api/availability").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/services", "/api/availability", "/api/branches").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/customers", "/api/appointments", "/api/ai/chat",
                                 "/api/public/check-in", "/api/public/time-clock/qr").permitAll()
                         .anyRequest().authenticated())

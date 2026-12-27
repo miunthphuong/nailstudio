@@ -2,9 +2,11 @@ package vn.nailsystem.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.Filter;
 
 @Entity
 @Table(name = "staff_members")
+@Filter(name = "branchTenantScope")
 public class StaffMember {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
     @Column(name = "tenant_id", nullable = false) public String tenantId = "nail-studio";

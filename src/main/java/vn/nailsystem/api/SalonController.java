@@ -35,19 +35,21 @@ public class SalonController {
     private final TipAllocationRepository tipAllocations;
     private final StaffShiftRepository staffShifts;
     private final TimeEntryRepository timeEntries;
+    private final BranchContext branchContext;
 
     public SalonController(CustomerRepository customers, StaffRepository staff, SalonServiceRepository services,
                            AppointmentRepository appointments, InvoiceRepository invoices, CampaignRepository campaigns,
                            GiftCardRepository giftCards, ConversationRepository conversations, SalonEvents events,
                            PasswordEncoder passwords, UserAccountRepository accounts, TimeClockService timeClock, Clock clock,
                            InvoiceLineRepository invoiceLines, InvoicePaymentRepository invoicePayments, TipAllocationRepository tipAllocations,
-                           StaffShiftRepository staffShifts, TimeEntryRepository timeEntries) {
+                           StaffShiftRepository staffShifts, TimeEntryRepository timeEntries, BranchContext branchContext) {
         this.customers = customers; this.staff = staff; this.services = services; this.appointments = appointments;
         this.invoices = invoices; this.campaigns = campaigns; this.giftCards = giftCards;
         this.conversations = conversations; this.events = events;
         this.passwords = passwords; this.accounts = accounts; this.timeClock = timeClock; this.clock = clock;
         this.invoiceLines = invoiceLines; this.invoicePayments = invoicePayments; this.tipAllocations = tipAllocations;
         this.staffShifts = staffShifts; this.timeEntries = timeEntries;
+        this.branchContext = branchContext;
     }
 
     @GetMapping("/health")
@@ -109,6 +111,7 @@ public class SalonController {
         if (input.name() == null || input.name().isBlank() || input.price() < 0 || input.durationMins() <= 0)
             throw badRequest("Tên, giá và thời lượng dịch vụ không hợp lệ");
         SalonService service = new SalonService(input.category(), input.name(), input.durationMins(), input.price());
+        service.tenantId = branchContext.currentDataTenantId();
         service.commissionRate = input.commissionRate() <= 0 ? .4 : input.commissionRate();
         return services.save(service);
     }
@@ -136,6 +139,7 @@ public class SalonController {
         if (!Set.of("ADMIN", "RECEPTIONIST", "TECHNICIAN").contains(role)) throw badRequest("Vai trò nhân viên không hợp lệ");
         if (accounts.findByEmailIgnoreCase(input.email().trim()).isPresent()) throw badRequest("Email đã được sử dụng");
         StaffMember member = new StaffMember(input.name(), input.skills(), input.commissionRate() <= 0 ? .4 : input.commissionRate());
+        member.tenantId = branchContext.currentDataTenantId();
         member.phone = input.phone(); member.role = role;
         member.pinHash = passwords.encode(input.pinCode());
         StaffMember saved = staff.save(member);
@@ -144,6 +148,7 @@ public class SalonController {
         account.passwordHash = passwords.encode(input.password());
         account.role = role;
         account.staffId = saved.id;
+        account.tenantId = branchContext.currentBranch().tenantId;
         accounts.save(account);
         return staffView(saved, StaffMetrics.EMPTY);
     }
@@ -173,6 +178,7 @@ public class SalonController {
         if (existing.stream().anyMatch(shift -> input.startTime().isBefore(shift.endTime) && input.endTime().isAfter(shift.startTime)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ca làm bị trùng với ca đã xếp");
         StaffShift newShift = new StaffShift();
+        newShift.tenantId = branchContext.currentDataTenantId();
         newShift.staffId = member.id; newShift.shiftDate = input.shiftDate();
         newShift.startTime = input.startTime(); newShift.endTime = input.endTime();
         List<StaffShift> proposed = new ArrayList<>(existing);
@@ -241,6 +247,7 @@ public class SalonController {
             throw badRequest("Tên và số điện thoại khách hàng là bắt buộc");
         return customers.findByPhone(input.phone().trim()).orElseGet(() -> {
             Customer c = new Customer(input.name().trim(), input.phone().trim(), 0, input.notes());
+            c.tenantId = branchContext.currentDataTenantId();
             c.email = input.email(); c.birthday = input.birthday(); c.favoriteColor = input.favoriteColor();
             c.nailShape = input.nailShape(); c.preferredStaff = input.preferredStaff();
             return customers.save(c);
@@ -284,6 +291,7 @@ public class SalonController {
         SalonService service = require(services.findById(input.serviceId()).orElse(null), "Không tìm thấy dịch vụ");
         Customer customer = customers.findByPhone(input.phone()).orElseGet(() -> {
             Customer c = new Customer(input.customerName(), input.phone(), 0, "");
+            c.tenantId = branchContext.currentDataTenantId();
             return customers.save(c);
         });
         LocalDateTime start = input.startTime() == null ? LocalDateTime.now(clock).plusMinutes(15).withSecond(0).withNano(0) : input.startTime();
@@ -307,6 +315,7 @@ public class SalonController {
             ensureStaffAvailable(selected.id, start, end, null);
         }
         Appointment a = new Appointment();
+        a.tenantId = branchContext.currentDataTenantId();
         a.customerId = customer.id; a.staffId = selected.id; a.serviceId = service.id;
         a.startTime = start; a.endTime = end;
         a.requested = input.requested() == null ? input.staffId() != null : input.requested();
@@ -479,6 +488,7 @@ public class SalonController {
         double serviceDiscount = Math.min(discount, serviceSubtotal);
         List<Double> lineDiscounts = allocateMoney(serviceDiscount, lines.stream().map(ServiceLine::amount).toList());
         Invoice invoice = new Invoice();
+        invoice.tenantId = branchContext.currentDataTenantId();
         invoice.appointmentId = ticket.isEmpty() ? null : ticket.get(0).id;
         invoice.customerId = customer == null || !oneCustomer ? null : customer.id;
         invoice.subtotal = subtotal; invoice.discount = discount; invoice.tax = tax;
@@ -495,6 +505,7 @@ public class SalonController {
             double netAmount = roundMoney(line.amount() - lineDiscount);
             double lineTip = lineTips.get(index);
             InvoiceLine entity = new InvoiceLine();
+            entity.tenantId = branchContext.currentDataTenantId();
             entity.invoiceId = saved.id; entity.appointmentId = line.appointment() == null ? null : line.appointment().id;
             entity.customerId = line.customer() == null ? null : line.customer().id;
             entity.serviceId = line.service().id; entity.staffId = line.staffId();
@@ -505,10 +516,12 @@ public class SalonController {
         staffTips.forEach((staffId, amount) -> {
             if (staffId == null || amount <= 0) return;
             TipAllocation allocation = new TipAllocation(); allocation.invoiceId = saved.id; allocation.staffId = staffId; allocation.amount = amount;
+            allocation.tenantId = branchContext.currentDataTenantId();
             tipAllocations.save(allocation);
         });
         for (PaymentPartInput payment : tender) {
             InvoicePayment part = new InvoicePayment();
+            part.tenantId = branchContext.currentDataTenantId();
             part.invoiceId = saved.id; part.paymentMethod = payment.method(); part.amount = roundMoney(payment.amount());
             part.giftCardCode = payment.method().equals("GIFT_CARD") ? payment.giftCardCode() : null;
             if ("GIFT_CARD".equals(payment.method())) {
@@ -625,7 +638,9 @@ public class SalonController {
         if (input.balance() <= 0) throw badRequest("Số dư thẻ phải lớn hơn 0");
         String code = input.code() == null || input.code().isBlank() ? UUID.randomUUID().toString().substring(0, 8).toUpperCase() : input.code().trim().toUpperCase();
         if (giftCards.findByCodeIgnoreCase(code).isPresent()) throw badRequest("Mã thẻ đã tồn tại");
-        return giftCards.save(new GiftCard(code, input.balance(), input.customerName()));
+        GiftCard card = new GiftCard(code, input.balance(), input.customerName());
+        card.tenantId = branchContext.currentDataTenantId();
+        return giftCards.save(card);
     }
 
     @PostMapping("/gift-cards/redeem")
@@ -649,6 +664,7 @@ public class SalonController {
         if (input.name() == null || input.name().isBlank() || input.message() == null || input.message().isBlank())
             throw badRequest("Tên chiến dịch và nội dung tin nhắn là bắt buộc");
         MarketingCampaign c = new MarketingCampaign();
+        c.tenantId = branchContext.currentDataTenantId();
         c.name = input.name(); c.segment = input.segment() == null ? "ALL" : input.segment();
         c.messageTemplate = input.message(); c.channel = input.channel() == null ? "SMS" : input.channel();
         c.status = "DRAFT"; c.audienceSize = audienceSize(c.segment);
@@ -696,6 +712,7 @@ public class SalonController {
             intent = "GENERAL"; answer = "Cảm ơn bạn đã nhắn tin! Bạn cần đặt lịch, hỏi giá dịch vụ hay hỗ trợ từ lễ tân?";
         }
         Conversation conversation = new Conversation();
+        conversation.tenantId = branchContext.currentDataTenantId();
         conversation.customerId = customer == null ? null : customer.id; conversation.channel = input.channel() == null ? "WEB_CHAT" : input.channel();
         conversation.createdAt = LocalDateTime.now(clock);
         conversation.transcript = input.message() + "\nAI: " + answer; conversation.intent = intent; conversation.actionTaken = action; conversation.handoffStatus = handoff;

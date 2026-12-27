@@ -1,6 +1,7 @@
-const state = { page: "dashboard", services: [], staff: [], appointments: [], customers: [], chat: [], payroll: [], payrollRange: null };
+const state = { page: "dashboard", services: [], staff: [], appointments: [], customers: [], chat: [], payroll: [], payrollRange: null, branches: [], branch: null };
 let liveUpdates;
 let currentUser;
+const branchStorageKey = "nail-system-branch";
 const $ = (selector, root = document) => root.querySelector(selector);
 const content = $("#content");
 const modal = $("#modal");
@@ -18,13 +19,17 @@ const statusLabel = { BOOKED: "Đã đặt", WAITING: "Đang chờ", IN_SERVICE:
 const api = async (path, options = {}) => {
   const headers = { ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...options.headers };
   const method = (options.method || "GET").toUpperCase();
+  if (!path.startsWith("/auth/") && !path.startsWith("/branches")) {
+    const branchId = localStorage.getItem(branchStorageKey);
+    if (branchId) headers["X-Branch-Id"] = branchId;
+  }
   const csrfToken = document.cookie.split("; ").find(cookie => cookie.startsWith("XSRF-TOKEN="))?.slice("XSRF-TOKEN=".length);
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken) headers["X-XSRF-TOKEN"] = decodeURIComponent(csrfToken);
   const response = await fetch(`/api${path}`, { ...options, headers });
   if (!response.ok) {
     let message = `${window.NailI18n.t("Yêu cầu thất bại")} (${response.status})`;
     try { const body = await response.json(); message = body.detail || body.message || message; } catch { /* use HTTP status */ }
-    if ([401, 403].includes(response.status) && !path.startsWith("/auth/") && !path.startsWith("/public/")) {
+    if (response.status === 401 && !path.startsWith("/auth/") && !path.startsWith("/public/")) {
       currentUser = null;
       showLogin();
     }
@@ -32,6 +37,34 @@ const api = async (path, options = {}) => {
   }
   return response.status === 204 ? null : response.json();
 };
+async function loadBranches() {
+  state.branches = await api("/branches");
+  const storedId = localStorage.getItem(branchStorageKey);
+  state.branch = state.branches.find(branch => branch.id === storedId)
+    || state.branches.find(branch => branch.primary)
+    || state.branches[0]
+    || null;
+  if (!state.branch) throw new Error(window.NailI18n.t("Không tìm thấy chi nhánh đang hoạt động"));
+  localStorage.setItem(branchStorageKey, state.branch.id);
+  updateBranchSelector();
+}
+function updateBranchSelector() {
+  const selector = $("#branch-select");
+  if (!selector || !state.branch) return;
+  selector.innerHTML = state.branches.map(branch =>
+    `<option value="${esc(branch.id)}">${esc(branch.name)}</option>`).join("");
+  selector.value = state.branch.id;
+  selector.disabled = state.branches.length < 2;
+  $("#branch-crumb").textContent = state.branch.name;
+  const color = /^#[0-9a-f]{6}$/i.test(state.branch.color || "") ? state.branch.color : "#BA7D6B";
+  document.documentElement.style.setProperty("--branch-color", color);
+  const colorControl = $("#branch-color-control");
+  const colorPicker = $("#branch-color-picker");
+  if (colorControl && colorPicker) {
+    colorControl.hidden = currentUser?.role !== "ADMIN";
+    colorPicker.value = color;
+  }
+}
 function kioskCheckIn() {
   showModal("Tự check-in", "Nhập mã lịch hẹn và số điện thoại đã dùng khi đặt lịch.", `
     ${field("Mã lịch hẹn", "appointmentId", "number", 'min="1" required')}
@@ -99,15 +132,26 @@ function showLogin() {
     <span class="brand-mark">N</span><div class="eyebrow" style="margin-top:18px">NAIL STUDIO · STAFF ACCESS</div>
     <h1>Đăng nhập</h1><p>Đăng nhập bằng tài khoản nhân viên được cấp.</p>
     <div class="field"><label>Email</label><input type="email" name="email" autocomplete="username" required></div>
-    <div class="field" style="margin-top:13px"><label>Mật khẩu</label><input type="password" name="password" autocomplete="current-password" required></div>
-    <button class="primary-btn" style="width:100%;margin-top:18px">Đăng nhập</button><div class="login-error" id="login-error"></div>
+    <div class="field" style="margin-top:13px"><label>Mật khẩu</label><div class="password-input-wrap"><input id="login-password" type="password" name="password" autocomplete="current-password" required><button id="toggle-password" class="password-toggle" type="button" aria-label="Hiện mật khẩu" aria-controls="login-password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-eye-open d="M2.25 12s3.5-6.5 9.75-6.5 9.75 6.5 9.75 6.5-3.5 6.5-9.75 6.5S2.25 12 2.25 12Z"/><circle data-eye-open cx="12" cy="12" r="3"/><path data-eye-closed hidden d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A11 11 0 0 1 12 4.9c6.2 0 9.8 7.1 9.8 7.1a16 16 0 0 1-3.3 3.9M6.6 6.6C3.8 8.2 2.3 12 2.3 12s3.5 7.1 9.7 7.1c1.4 0 2.6-.3 3.7-.9"/></svg></button></div></div>
+    <button type="submit" class="primary-btn" style="width:100%;margin-top:18px">Đăng nhập</button><div class="login-error" id="login-error"></div>
     <div class="login-public-actions"><button type="button" class="outline-btn" data-action="public-book">Đặt lịch</button><button type="button" class="outline-btn" data-action="kiosk-checkin">Tự check-in</button></div>
   </form></div>`;
   window.NailI18n.apply(content);
+  $("#toggle-password").addEventListener("click", event => {
+    const password = $("#login-password");
+    const toggle = event.currentTarget;
+    const visible = password.type === "text";
+    password.type = visible ? "password" : "text";
+    toggle.setAttribute("aria-pressed", String(!visible));
+    toggle.setAttribute("aria-label", visible ? "Hiện mật khẩu" : "Ẩn mật khẩu");
+    toggle.querySelectorAll("[data-eye-open]").forEach(icon => { icon.hidden = !visible; });
+    toggle.querySelector("[data-eye-closed]").hidden = visible;
+    window.NailI18n.apply(toggle);
+  });
   $("#login-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
-    const button = event.currentTarget.querySelector("button");
+    const button = event.currentTarget.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
       const csrf = await fetch("/api/auth/csrf").then(response => response.json());
@@ -119,6 +163,7 @@ function showLogin() {
       if (!result.ok) throw new Error(window.NailI18n.t("Email hoặc mật khẩu không đúng"));
       currentUser = await result.json();
       document.body.dataset.role = currentUser.role;
+      await loadBranches();
       document.querySelectorAll('[data-action="logout"], .top-actions [data-action="new-appointment"]').forEach(item => { item.hidden = false; });
       document.querySelectorAll(".nav-item, .nav-label").forEach(item => { item.hidden = false; });
       connectLiveUpdates();
@@ -129,7 +174,8 @@ function showLogin() {
 }
 function connectLiveUpdates() {
   if (liveUpdates) liveUpdates.close();
-  liveUpdates = new EventSource("/api/events");
+  const branchQuery = state.branch ? `?branchId=${encodeURIComponent(state.branch.id)}` : "";
+  liveUpdates = new EventSource(`/api/events${branchQuery}`);
   liveUpdates.addEventListener("update", () => {
     clearTimeout(window.liveRefreshTimer);
     window.liveRefreshTimer = setTimeout(() => renderPage().catch(error => {
@@ -621,10 +667,51 @@ async function showReceipt(invoiceId) {
   modal.showModal();
 }
 document.addEventListener("nail-language-change", () => {
+  updateBranchSelector();
   if (currentUser) navigate(state.page);
+});
+document.addEventListener("change", async event => {
+  if (event.target.id === "branch-color-picker") {
+    const branch = state.branch;
+    if (!branch || currentUser?.role !== "ADMIN") { updateBranchSelector(); return; }
+    const picker = event.target;
+    picker.disabled = true;
+    try {
+      const updated = await api(`/branches/${encodeURIComponent(branch.id)}/color`, {
+        method: "PATCH", body: JSON.stringify({ color: picker.value })
+      });
+      Object.assign(branch, updated);
+      updateBranchSelector();
+    } catch (error) {
+      updateBranchSelector();
+      alert(window.NailI18n.t(error.message));
+    } finally {
+      picker.disabled = false;
+    }
+    return;
+  }
+  if (event.target.id !== "branch-select") return;
+  const previousBranch = state.branch;
+  const selected = state.branches.find(branch => branch.id === event.target.value);
+  if (!selected) return;
+  state.branch = selected;
+  localStorage.setItem(branchStorageKey, selected.id);
+  updateBranchSelector();
+  if (!currentUser) return;
+  connectLiveUpdates();
+  try {
+    await navigate(state.page);
+  } catch (error) {
+    state.branch = previousBranch;
+    if (previousBranch) localStorage.setItem(branchStorageKey, previousBranch.id);
+    updateBranchSelector();
+    alert(window.NailI18n.t(error.message));
+  }
 });
 document.addEventListener("DOMContentLoaded", async () => {
   const pageUrl = new URL(location.href);
+  const requestedBranchId = pageUrl.searchParams.get("branchId");
+  if (requestedBranchId) localStorage.setItem(branchStorageKey, requestedBranchId);
   const clockToken = pageUrl.searchParams.get("clockToken");
   if (clockToken) {
     history.replaceState(null, "", pageUrl.pathname);
@@ -644,9 +731,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
   try {
     const session = await api("/auth/me");
+    await loadBranches();
     if (!session.authenticated) { showLogin(); return; }
     currentUser = session;
     document.body.dataset.role = currentUser.role;
+    updateBranchSelector();
     connectLiveUpdates();
     await navigate("dashboard");
   } catch { showLogin(); }
