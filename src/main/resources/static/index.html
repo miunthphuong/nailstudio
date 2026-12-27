@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbf8f5">
+  <title>Nail Studio · Quản lý tiệm</title>
+  <link rel="stylesheet" href="/styles.css?v=9">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" data-page="dashboard"><span class="brand-mark">N</span><span><b>nail studio</b><small>MANAGEMENT SUITE</small></span></a>
+      <div class="branch-select"><span class="branch-dot"></span><span><small>CHI NHÁNH</small><b>San Francisco · Main</b></span><span class="chevron">⌄</span></div>
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <div class="nav-label">TỔNG QUAN</div>
+        <button class="nav-item active" data-page="dashboard" title="Tổng quan"><span>⌂</span> Tổng quan</button>
+        <div class="nav-label">VẬN HÀNH</div>
+        <button class="nav-item" data-page="appointments" title="Lịch hẹn"><span>▦</span> Lịch hẹn <i id="appointment-count"></i></button>
+        <button class="nav-item" data-page="turns" title="Bảng chia lượt"><span>⇄</span> Bảng chia lượt</button>
+        <button class="nav-item" data-page="pos" title="POS & thanh toán"><span>▣</span> POS & thanh toán</button>
+        <button class="nav-item" data-page="services" title="Dịch vụ & giá"><span>✿</span> Dịch vụ & giá</button>
+        <div class="nav-label">KHÁCH HÀNG</div>
+        <button class="nav-item" data-page="customers" title="CRM khách hàng"><span>♙</span> CRM khách hàng</button>
+        <button class="nav-item" data-page="giftcards" title="Thẻ quà tặng"><span>◇</span> Thẻ quà tặng</button>
+        <div class="nav-label">ĐỘI NGŨ & TĂNG TRƯỞNG</div>
+        <button class="nav-item" data-page="staff" title="Nhân sự & bảng lương"><span>♧</span> Nhân sự & bảng lương</button>
+        <button class="nav-item" data-page="marketing" title="Marketing tự động"><span>✳</span> Marketing tự động</button>
+        <button class="nav-item" data-page="ai" title="AI Receptionist"><span>✧</span> AI Receptionist</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="avatar">AL</div>      <div class="profile"><b id="profile-name">Nhân viên</b><small id="profile-role">Tài khoản</small></div><button class="more-btn" data-action="logout">↪</button></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <div class="crumb"><span>San Francisco</span><span class="crumb-slash">/</span><b id="page-crumb">Tổng quan</b></div>
+        <div class="top-actions"><span class="today-label" id="today-label"></span><button class="icon-btn" aria-label="Thông báo">♧<i class="notification-dot"></i></button><button class="outline-btn" data-action="logout">Đăng xuất</button><button class="primary-btn" data-action="new-appointment">＋ <span>Đặt lịch mới</span></button></div>
+      </header>
+      <div class="content" id="content"><div class="loading">Đang tải dữ liệu tiệm...</div></div>
+      <footer class="footer-note"><span><i class="status-dot"></i> Hệ thống đang hoạt động</span><span>Nail Studio · AI 360 CX</span></footer>
+    </main>
+  </div>
+  <dialog id="modal" class="modal"><form method="dialog"><button class="modal-close" aria-label="Đóng">×</button></form><div id="modal-content"></div></dialog>
+  <script src="/app.js?v=11" defer></script>
+</body>
+</html>
